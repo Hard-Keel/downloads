@@ -2,7 +2,7 @@
 #
 #   signed update files   every six hours and on every run: each update file's fields, both signatures
 #                         against the release keys, and the installer's size and SHA-256
-#   Windows run           when started by hand, or when the checks themselves change: a silent install
+#   Windows run           when started by hand, or when the checks change on a branch: a silent install
 #                         for the whole computer, the system update task, the app walked page by page
 #                         with a picture of each, an update from the previous release through the
 #                         signed update file, and an uninstall compared against the machine before
@@ -81,7 +81,8 @@ jobs:
 
   windows:
     name: ${{ matrix.product }} on Windows
-    if: github.event_name != 'schedule'
+    # By hand any time; on a push only away from main, so merging a change to the checks doesn't start installs.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main')
     needs: rules
     runs-on: windows-latest
     timeout-minutes: 75
@@ -137,7 +138,7 @@ jobs:
           merge-multiple: true
       - name: One report for the run
         env:
-          EXPECT: ${{ github.event_name == 'schedule' && 'none' || inputs.products == 'benthic' && 'benthic' || inputs.products == 'breakwater' && 'breakwater' || 'benthic,breakwater' }}
+          EXPECT: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'none' || inputs.products == 'benthic' && 'benthic' || inputs.products == 'breakwater' && 'breakwater' || 'benthic,breakwater' }}
         run: node report.mjs --in out --expect "$EXPECT"
       - uses: actions/upload-artifact@v4
         if: always()

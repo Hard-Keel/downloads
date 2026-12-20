@@ -40,7 +40,7 @@ export function markdown(r, { when = new Date().toISOString(), run = "" } = {}) 
   for (const s of r.sections) out.push(`| ${s.title} | **${s.ok ? "PASS" : "FAIL"}** | ${s.line} · ${s.rows.filter((x) => x.ok === true).length} passed, ${s.rows.filter((x) => x.ok === false).length} failed |`);
   if (r.failed.length) {
     out.push("", "### What failed", "");
-    for (const f of r.failed) out.push(`- **${f.section}:** ${f.title}${f.note ? `: \`${String(f.note).slice(0, 500).replace(/`/g, "'")}\`` : ""}`);
+    for (const f of r.failed) out.push(`- **${f.section}${f.group ? `, ${String(f.group).split(":")[0].toLowerCase()}` : ""}:** ${f.title}${f.note ? `: \`${String(f.note).slice(0, 500).replace(/`/g, "'")}\`` : ""}`);
   }
   for (const s of r.sections) {
     out.push("", `<details><summary>${s.title}: every step</summary>`, "");
@@ -73,7 +73,7 @@ ul{margin:6px 0 0;padding-left:20px;color:var(--muted)}footer{margin-top:60px;co
   const parts = [`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Keel release check</title><style>${css}</style></head><body><main>`,
     `<div class="brand">HARD KEEL</div><h1>Release check: <span class="${r.ok ? "pass" : "fail"}">${r.ok ? "pass" : "fail"}</span></h1><div class="when">${esc(when.replace("T", " ").slice(0, 16))} UTC${run ? ` · ${esc(run)}` : ""}</div>`,
     `<div class="verdict">${r.sections.map((s) => `<div class="card">${esc(s.title)}<b class="${s.ok ? "pass" : "fail"}">${s.ok ? "Pass" : "Fail"}</b><span>${esc(s.line)}<br>${s.rows.filter((x) => x.ok === true).length} passed, ${s.rows.filter((x) => x.ok === false).length} failed</span></div>`).join("")}</div>`];
-  if (r.failed.length) parts.push(`<h2 style="border:0;padding:0;margin-top:0">What failed</h2><table>${r.failed.map((f) => `<tr><td class="w fail">FAIL</td><td>${esc(f.section)}: ${esc(f.title)}<small>${esc(f.note)}</small></td></tr>`).join("")}</table>`);
+  if (r.failed.length) parts.push(`<h2 style="border:0;padding:0;margin-top:0">What failed</h2><table>${r.failed.map((f) => `<tr><td class="w fail">FAIL</td><td>${esc(f.section)}${f.group ? `, ${esc(String(f.group).split(":")[0].toLowerCase())}` : ""}: ${esc(f.title)}<small>${esc(f.note)}</small></td></tr>`).join("")}</table>`);
   for (const s of r.sections) {
     parts.push(`<h2>${esc(s.title)}</h2>`);
     if (s.machine) parts.push(`<div class="when" style="margin:0">Tested on ${esc(s.machine.windows)}${s.mode === "candidate" ? " · a candidate that isn't signed into the update file yet" : ""}</div>`);
