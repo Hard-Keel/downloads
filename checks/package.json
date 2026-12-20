@@ -1,0 +1,22 @@
+{
+  "name": "hardkeel-release-checks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Checks that Hard Keel's Windows downloads install, update and uninstall cleanly, and that every signed update file is what it says.",
+  "homepage": "https://hardkeel.com",
+  "author": "Hard Keel <contact@hardkeel.com> (https://hardkeel.com)",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "update-files": "node update-files.mjs",
+    "windows": "node windows/run.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.8.0"
+  }
+}
