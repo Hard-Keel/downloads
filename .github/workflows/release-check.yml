@@ -1,0 +1,145 @@
+# Checks Hard Keel's Windows downloads the way a person meets them, on clean Windows machines:
+#
+#   signed update files   every six hours and on every run: each update file's fields, both signatures
+#                         against the release keys, and the installer's size and SHA-256
+#   Windows run           when started by hand, or when the checks change on a branch: a silent install
+#                         for the whole computer, the system update task, the app walked page by page
+#                         with a picture of each, an update from the previous release through the
+#                         signed update file, and an uninstall compared against the machine before
+#   report                one page: pass or fail per app, every step, every picture
+#
+# To check a new installer before it is signed into the update file, start the run by hand and give its
+# address on the downloads page as that app's candidate.
+# Nothing here publishes, signs or changes anything, and no secret is used.
+name: release-check
+on:
+  workflow_dispatch:
+    inputs:
+      products:
+        description: Which apps to run on Windows
+        type: choice
+        options: [both, benthic, breakwater]
+        default: both
+      benthic_candidate:
+        description: "Benthic installer to try before it is signed (its address on the downloads page). Empty: the signed release."
+        required: false
+        default: ""
+      breakwater_candidate:
+        description: "Breakwater installer to try before it is signed (its address on the downloads page). Empty: the signed release."
+        required: false
+        default: ""
+  schedule:
+    - cron: "23 */6 * * *"
+  push:
+    paths:
+      - "checks/**"
+      - ".github/workflows/release-check.yml"
+permissions:
+  contents: read
+concurrency:
+  group: release-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  rules:
+    name: The checks' own tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  update-files:
+    name: Signed update files
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Check every signed update file and the installer it names
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node update-files.mjs --out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-files
+          path: checks/out
+
+  windows:
+    name: ${{ matrix.product }} on Windows
+    # By hand any time; on a push only away from main, so merging a change to the checks doesn't start installs.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main')
+    needs: rules
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(inputs.products == 'benthic' && '["benthic"]' || inputs.products == 'breakwater' && '["breakwater"]' || '["benthic","breakwater"]') }}
+    defaults:
+      run:
+        working-directory: checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Install, update, walk and uninstall
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRODUCT: ${{ matrix.product }}
+          CANDIDATE: ${{ matrix.product == 'benthic' && inputs.benthic_candidate || matrix.product == 'breakwater' && inputs.breakwater_candidate || '' }}
+        run: |
+          if [ -n "$CANDIDATE" ]; then
+            node windows/run.mjs --product "$PRODUCT" --out out --candidate "$CANDIDATE"
+          else
+            node windows/run.mjs --product "$PRODUCT" --out out
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-${{ matrix.product }}
+          path: checks/out
+
+  report:
+    name: Report
+    if: always()
+    needs: [update-files, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: checks/out
+          merge-multiple: true
+      - name: One report for the run
+        env:
+          EXPECT: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'none' || inputs.products == 'benthic' && 'benthic' || inputs.products == 'breakwater' && 'breakwater' || 'benthic,breakwater' }}
+        run: node report.mjs --in out --expect "$EXPECT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-report
+          path: checks/out
