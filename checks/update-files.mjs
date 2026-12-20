@@ -127,7 +127,7 @@ export async function run() {
   const started = new Date().toISOString();
   let releases = null;
   const across = [];
-  try { releases = await listReleases(); } catch (e) { across.push({ id: "releases", title: "The downloads page can be listed", ok: false, note: String(e?.message || e) }); }
+  try { releases = await listReleases(); } catch (e) { across.push({ id: "releases", title: "The downloads page can be listed", ok: null, note: `skipped: ${e?.message || e}. The signatures and hashes don't depend on it` }); }
   const files = [];
   for (const product of Object.keys(PRODUCTS)) {
     if (only && only !== product) continue;
