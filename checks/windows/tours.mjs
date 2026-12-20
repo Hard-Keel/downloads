@@ -20,22 +20,25 @@ export const breakwater = (exe) => ({
     { click: "nav.side button.gear" },
     { shot: "11-settings" },
     { click: "nav.side a.brand" },
-    // One real scan of the test machine only. The network question is answered "Just this computer".
-    { clickText: /^Scan/, within: "main button", label: "start a scan" },
-    { wait: `/home network\\?/i.test(document.querySelector("main")?.innerText || "") || /Scanning|Question \\d/i.test(document.querySelector("main")?.innerText || "")`, ms: 20_000 },
-    { shot: "12-scan-network-question" },
+    // Breakwater runs a quiet scan of its own soon after its first start. Let that one finish first.
+    { wait: `window.__hk.byText(/^Scan( this computer| again)$/, "main button")`, ms: 10 * 60_000, label: "Breakwater's own first scan finishes" },
+    { shot: "12-home-after-its-own-first-scan" },
+    // Then one scan pressed by hand, of the test machine only: the network question is answered "Just this computer".
+    { clickText: /^Scan( this computer| again)$/, within: "main button", label: "start a scan by hand" },
+    { wait: `/home network\\?/i.test(document.querySelector("main")?.innerText || "") || /Scanning|Question \\d|Scan finished/i.test(document.querySelector("main")?.innerText || "")`, ms: 20_000 },
+    { shot: "13-scan-network-question" },
     { clickText: /^Just this computer$/, within: "main button", optional: true },
     { wait: `/Question \\d|Scanning|Scan finished/i.test(document.querySelector("main")?.innerText || "")`, ms: 30_000 },
-    { shot: "13-scan-running" },
+    { shot: "14-scan-running" },
     // Up to four questions come while it scans: skip each, as someone in a hurry would.
-    ...[1, 2, 3, 4, 5].map(() => ({ clickText: /^Skip this one/, within: "main button", optional: true, label: "skip a question" })),
+    ...[1, 2, 3, 4, 5].map(() => ({ clickText: /^Skip this one/, within: "main button", optional: true, quiet: true, label: "skip a question" })),
     { wait: `/Scan finished/i.test(document.querySelector("main")?.innerText || "")`, ms: 8 * 60_000, label: "the scan finishes" },
-    { shot: "14-scan-finished" },
+    { shot: "15-scan-finished" },
     { clickText: /^Back to Home$/, within: "main button", optional: true },
     { click: "nav.side a.brand" },
-    { shot: "15-home-after-scan" },
+    { shot: "16-home-after-scan" },
     { click: `nav.side button[data-page="results"]` },
-    { each: `main [data-tab]`, name: (k, id) => `${16 + k}-results-${id}` },
+    { each: `main [data-tab]`, name: (k, id) => `${17 + k}-results-${id}` },
   ],
 });
 

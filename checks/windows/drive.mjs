@@ -77,7 +77,8 @@ const IN_PAGE = `(() => {
  *   { wait: "js that turns true", ms }         wait for the page to get somewhere
  *   { run: "js" }                              anything else, in the page
  *   { each: "css", shot: (k, label) => name }  click every match in turn, with a picture after each
- * A step marked optional may fail without failing the walk; its failure is still listed.
+ * A step marked optional may fail without failing the walk; its failure is still listed, unless it is
+ * also marked quiet.
  * Returns { ok, opened, pages: [{ name, file, title, heading, text, overflow }], problems, errors }.
  */
 export async function walk(tour, outDir, { port = 9333, log = () => {} } = {}) {
@@ -109,15 +110,18 @@ export async function walk(tour, outDir, { port = 9333, log = () => {} } = {}) {
     const shot = async (name, note = "") => {
       await sleep(700);
       const file = `${name}.png`;
-      writeFileSync(join(outDir, file), await s.png());
+      const png = await s.png();
+      writeFileSync(join(outDir, file), png);
+      // Width and height sit at fixed places in every PNG file.
+      const size = png.length > 24 ? `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}` : "unread";
       const info = await s.js(`(() => {
         const m = document.querySelector("main") || document.body;
         const over = Math.max(0, document.documentElement.scrollHeight - window.innerHeight, m.scrollHeight - m.clientHeight);
         return { title: document.title, heading: (document.querySelector("h1, .hero, .status .t")?.innerText || "").trim().slice(0, 160),
           text: (document.body.innerText || "").replace(/\\n{3,}/g, "\\n\\n").trim().slice(0, 6000), overflow: over, size: window.innerWidth + "x" + window.innerHeight };
       })()`);
-      result.pages.push({ name, file, note, ...info });
-      log(`  picture ${name}: ${info.heading || info.title}`);
+      result.pages.push({ name, file, note, ...info, picture: size, bytes: png.length });
+      log(`  picture ${name}: ${info.heading || info.title} (${size}, ${Math.round(png.length / 1024)} KB, ${info.text.length} characters of text)`);
     };
     const click = async (step) => {
       const found = step.click
@@ -143,6 +147,8 @@ export async function walk(tour, outDir, { port = 9333, log = () => {} } = {}) {
         if (step.shot && !step.each) await shot(step.shot, step.note);
       } catch (e) {
         const line = `${label}: ${e?.message || e}`;
+        // A quiet step is one that often has nothing to do, like skipping a question that wasn't asked.
+        if (step.optional && step.quiet) continue;
         result.problems.push(step.optional ? `(optional) ${line}` : line);
         log(`  problem at ${line}`);
         if (!step.optional && step.stop !== false) {

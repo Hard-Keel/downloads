@@ -68,3 +68,16 @@ test("two copies of the app are compared file by file", () => {
   assert.deepEqual(d.changed, ["resources\\app\\main.js"]);
   assert.deepEqual(d.onlyB, ["extra.dll"]);
 });
+
+test("who may change the update task is read from its security text", async () => {
+  const { taskRightsOk } = await import("../windows/task-rights.mjs");
+  // As the installer writes it, and as Windows hands it back.
+  assert.equal(taskRightsOk("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)"), true);
+  assert.equal(taskRightsOk("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;AU)(A;;FR;;;SY)"), true);
+  // Signed-in people able to change it, anyone else on the list, or administrators missing: all failures.
+  assert.equal(taskRightsOk("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;AU)"), false);
+  assert.equal(taskRightsOk("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1201bf;;;AU)"), false);
+  assert.equal(taskRightsOk("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)(A;;FA;;;WD)"), false);
+  assert.equal(taskRightsOk("D:(A;;FA;;;SY)(A;;FRFX;;;AU)"), false);
+  assert.equal(taskRightsOk(""), false);
+});

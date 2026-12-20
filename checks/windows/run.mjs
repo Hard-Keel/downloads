@@ -30,6 +30,7 @@ import {
 import { RELEASE_KEYS } from "../lib/release-keys.mjs";
 import { listReleases, tagVersion } from "../update-files.mjs";
 import { leftovers, treeDiff } from "./leftovers.mjs";
+import { taskRightsOk } from "./task-rights.mjs";
 import { walk } from "./drive.mjs";
 import { TOURS } from "./tours.mjs";
 
@@ -48,7 +49,6 @@ const work = join(os.tmpdir(), `hk-release-check-${product}`);
 mkdirSync(shots, { recursive: true });
 mkdirSync(work, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const EXPECTED_SDDL_ACES = ["(A;;FA;;;SY)", "(A;;FA;;;BA)", "(A;;FRFX;;;AU)"];
 const SYSTEM_FLAG = "--hk-system-update";
 
 // ---------- the record ----------
@@ -130,8 +130,7 @@ async function checkInstalled(version, label) {
   if (t.exists) {
     step(`${label}-task-system`, "The task runs as the system account", /S-1-5-18|SYSTEM/i.test(t.userId || ""), t.userId);
     step(`${label}-task-action`, "The task runs the installed program with the update option, and nothing else", t.actions === 1 && (t.execute || "").toLowerCase() === s.exe.toLowerCase() && t.arguments === SYSTEM_FLAG, `${t.execute} ${t.arguments}`);
-    const aces = (t.sddl || "").match(/\([^)]*\)/g) || [];
-    step(`${label}-task-rights`, "Only the system and administrators may change the task; signed-in people may start it and no more", aces.length === EXPECTED_SDDL_ACES.length && EXPECTED_SDDL_ACES.every((a) => aces.includes(a)), t.sddl || "unread");
+    step(`${label}-task-rights`, "Only the system and administrators may change the task; signed-in people may start it and no more", taskRightsOk(t.sddl), t.sddl || "unread");
     step(`${label}-task-when`, "The task runs after start-up and through the day", arr(t.triggers).some((x) => /Boot/i.test(x)) && arr(t.triggers).length >= 2, arr(t.triggers).join(", "));
   }
   const loose = arr(s.folderRights).filter((l) => /(BUILTIN\\Users|Authenticated Users|Everyone|INTERACTIVE)\s*:.*\((F|M|W|WD|AD)\)/i.test(l) || /(BUILTIN\\Users|Authenticated Users|Everyone)\s*:.*\(.*[,(](F|M|W)\)/i.test(l));
@@ -273,7 +272,6 @@ async function main() {
     const want = prev.asset.digest ? prev.asset.digest === `sha256:${d.sha256}` : d.size === prev.asset.size;
     step("previous-download", `The previous installer (${prev.v}) downloads as GitHub lists it`, want, `${d.size} bytes, SHA-256 ${d.sha256}`);
   }
-  const before2 = await probe("snapshot");
   if (await installSilently(fromExe, "previous release")) {
     const s0 = await probe("state");
     step("previous-installed", `The previous release is in place at ${fromVersion}, with its update task`, sameVersion(s0.productVersion, fromVersion) && s0.task?.exists === true, `Windows shows ${s0.productVersion}; task ${s0.task?.exists ? s0.task.state : "missing"}`);
@@ -330,7 +328,7 @@ async function main() {
     record.pages.push(...w.pages.map((p) => ({ ...p, file: `${product}/${p.file}` })));
     step("update-opens", "The updated app opens", w.ok, w.problems.join(" | ") || "first page pictured");
     await closeApp();
-    if (await uninstall("updated")) await compareWithBefore(before2, "updated");
+    if (await uninstall("updated")) await compareWithBefore(before, "updated");
     void s1;
   }
   save();
