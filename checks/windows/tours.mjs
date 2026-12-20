@@ -67,10 +67,12 @@ export const benthic = (exe) => ({
     { click: `[data-action="skip-step"]` },
     { wait: `document.querySelector('[data-form="domain"]')` },
     { shot: "04-domains" },
-    { click: `[data-action="skip-step"]` },
+    // With no proved domain, the one button on this page is "Skip this step" (domains-next).
+    { click: `[data-action="skip-step"], [data-action="domains-next"]` },
     { wait: `document.querySelector('[data-action="cloud-next"]')`, ms: 90_000, label: "the cloud page finishes looking for tools" },
     { shot: "05-cloud-accounts" },
-    { click: `[data-action="skip-step"]` },
+    // With no account connected, the one button on this page is "Continue without cloud" (cloud-next).
+    { click: `[data-action="skip-step"], [data-action="cloud-next"]` },
     { wait: `document.querySelector(".bars")`, ms: 30_000 },
     { shot: "06-checking" },
     { wait: `document.querySelector('[data-action="to-results"]:not([disabled])') || /The check stopped/.test(document.body.innerText)`, ms: 8 * 60_000, label: "the check finishes" },
