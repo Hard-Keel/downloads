@@ -180,7 +180,8 @@ export async function downloadTo(url, path, { limit = MAX_INSTALLER, expect = nu
   const h = createHash("sha256");
   let size = 0;
   const out = createWriteStream(path);
-  const done = new Promise((resolve, reject) => { out.on("finish", resolve); out.on("error", reject); });
+  // "close", not "finish": on Windows the file isn't free to run until its handle is closed.
+  const done = new Promise((resolve, reject) => { out.on("close", resolve); out.on("error", reject); });
   try {
     for await (const chunk of r.body) {
       size += chunk.length;

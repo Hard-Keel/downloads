@@ -67,15 +67,25 @@ function run(cmd, args, { timeout = 120_000 } = {}) {
     execFile(cmd, args, { windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => done({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, out: String(stdout || ""), err: String(stderr || "") }));
   });
 }
-/** Runs a program and waits for it, like double-clicking and waiting. Resolves with its exit code. */
-function runWait(exe, args, { timeout = 10 * 60_000 } = {}) {
-  return new Promise((done) => {
-    let finished = false;
-    const c = spawn(exe, args, { stdio: "ignore", windowsHide: true });
-    const t = setTimeout(() => { if (!finished) { finished = true; try { c.kill(); } catch {} done(-999); } }, timeout);
-    c.on("error", () => { if (!finished) { finished = true; clearTimeout(t); done(-998); } });
-    c.on("exit", (code) => { if (!finished) { finished = true; clearTimeout(t); done(code ?? -997); } });
-  });
+/**
+ * Runs a program and waits for it, like double-clicking and waiting. Resolves with its exit code.
+ * A file that has only just been downloaded can still be held for a moment by Windows' virus scan,
+ * so a "busy" answer is tried again for up to a minute before it counts.
+ */
+async function runWait(exe, args, { timeout = 10 * 60_000 } = {}) {
+  for (let tries = 0; ; tries++) {
+    const code = await new Promise((done) => {
+      let finished = false, c;
+      const end = (v) => { if (!finished) { finished = true; clearTimeout(t); done(v); } };
+      const t = setTimeout(() => { try { c?.kill(); } catch {} end(-999); }, timeout);
+      try { c = spawn(exe, args, { stdio: "ignore", windowsHide: true }); } catch (e) { end(e?.code === "EBUSY" || e?.code === "EPERM" || e?.code === "EACCES" ? "busy" : -998); return; }
+      c.on("error", (e) => end(e?.code === "EBUSY" ? "busy" : -998));
+      c.on("exit", (n) => end(n ?? -997));
+    });
+    if (code !== "busy") return code;
+    if (tries >= 20) return -996;
+    await sleep(3_000);
+  }
 }
 const PS = "pwsh.exe";
 /** Runs a PowerShell script, passed encoded so no quoting can change it on the way. */

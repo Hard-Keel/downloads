@@ -77,7 +77,6 @@ jobs:
         with:
           name: update-files
           path: checks/out
-          retention-days: 30
 
   windows:
     name: ${{ matrix.product }} on Windows
@@ -116,7 +115,6 @@ jobs:
         with:
           name: windows-${{ matrix.product }}
           path: checks/out
-          retention-days: 30
 
   report:
     name: Report
@@ -145,4 +143,3 @@ jobs:
         with:
           name: release-report
           path: checks/out
-          retention-days: 90
